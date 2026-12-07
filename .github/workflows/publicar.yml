@@ -1,0 +1,101 @@
+# Publica o app de indicadores no GitHub Pages.
+#
+# O app vem do repositório original (rafaelcarnauskas/IndicadoresFinanceiros-FPA): a cada execução,
+# esta automação pega a versão mais recente, junta com o index.html deste repositório e publica.
+# O site roda o Streamlit dentro do navegador (Stlite), então os arquivos enviados não saem do computador.
+#
+# Roda de hora em hora, a cada push na main deste repositório e pelo botão "Run workflow" na aba Actions.
+# Na execução de hora em hora, só publica se o app ou este repositório mudaram.
+name: Publicar o site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "37 * * * *"   # de hora em hora (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  REPO_APP: rafaelcarnauskas/IndicadoresFinanceiros-FPA
+  # Branches do repositório original, em ordem de preferência: usa a primeira que existir.
+  # Enquanto a identidade visual não entra na main, o site mostra a branch dela. Depois que a branch
+  # for apagada (ao juntar o pull request), o site passa a seguir a main sozinho.
+  BRANCHES_APP: "identidade-visual-fpa main"
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    outputs:
+      publicar: ${{ steps.versao.outputs.publicar }}
+    steps:
+      - name: Baixar este repositório
+        uses: actions/checkout@v4
+
+      - name: Escolher a versão do app
+        id: versao
+        run: |
+          for b in $BRANCHES_APP; do
+            sha=$(git ls-remote "https://github.com/$REPO_APP.git" "refs/heads/$b" | cut -f1)
+            if [ -n "$sha" ]; then branch=$b; break; fi
+          done
+          if [ -z "$sha" ]; then echo "::error::Nenhuma das branches ($BRANCHES_APP) existe em $REPO_APP."; exit 1; fi
+          versao="$REPO_APP@$branch ${sha:0:7} · site ${GITHUB_SHA:0:7}"
+          site="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/versao.txt"
+          atual=$(curl -fsSL "$site" 2>/dev/null || true)
+          echo "No ar: ${atual:-(nada)}"
+          echo "Nova:  $versao"
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$atual" = "$versao" ]; then
+            echo "Nada mudou, não publica."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+
+      - name: Montar o site
+        if: steps.versao.outputs.publicar == 'true'
+        env:
+          SHA: ${{ steps.versao.outputs.sha }}
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          git init -q app_src
+          git -C app_src fetch -q --depth 1 "https://github.com/$REPO_APP.git" "$SHA"
+          git -C app_src checkout -q FETCH_HEAD
+          mkdir -p _site/app
+          cp index.html _site/
+          cp app_src/app_indicadores.py app_src/logo_fpa.png app_src/requirements.txt _site/app/
+          if [ -f app_src/.streamlit/config.toml ]; then
+            cp app_src/.streamlit/config.toml _site/app/config.toml
+          else
+            : > _site/app/config.toml
+          fi
+          echo "$VERSAO" > _site/versao.txt
+          ls -la _site _site/app
+
+      - name: Preparar a publicação
+        if: steps.versao.outputs.publicar == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  publicar:
+    needs: montar
+    if: needs.montar.outputs.publicar == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

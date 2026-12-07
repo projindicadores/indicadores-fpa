@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>Indicadores financeiros | Fundação Porta Aberta</title>
+    <link rel="icon" type="image/png" href="app/logo_fpa.png" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.css" />
+    <style>
+      html, body { margin: 0; height: 100%; }
+      #carregando {
+        position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 1.25rem; background: #fff;
+        font-family: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif; color: #1F1F1F;
+        transition: opacity .3s;
+      }
+      #carregando img { width: 180px; height: auto; }
+      #carregando .barra { width: 200px; height: 4px; border-radius: 2px; background: #ECECEC; overflow: hidden; }
+      #carregando .barra::after {
+        content: ""; display: block; width: 40%; height: 100%; background: #0074BC; border-radius: 2px;
+        animation: corre 1.2s ease-in-out infinite;
+      }
+      @keyframes corre { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      #carregando p { margin: 0; font-size: .9rem; color: #6B6B6B; text-align: center; max-width: 320px; line-height: 1.5; }
+      #carregando.pronto { opacity: 0; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="carregando">
+      <img src="app/logo_fpa.png" alt="Fundação Porta Aberta" />
+      <div class="barra"></div>
+      <p>Carregando o app de indicadores…<br />Na primeira vez pode levar até 1 minuto.</p>
+    </div>
+    <div id="root"></div>
+    <script type="module">
+      import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.13.0/build/stlite.js";
+
+      // Dependências do requirements.txt do app (o Streamlit já vem no Stlite).
+      async function dependencias() {
+        try {
+          const r = await fetch("app/requirements.txt", { cache: "no-cache" });
+          if (!r.ok) throw new Error(r.status);
+          return (await r.text()).split("\n")
+            .map((l) => l.replace(/#.*/, "").trim())
+            .filter((l) => l && !/^streamlit\b/i.test(l));
+        } catch {
+          return ["xlrd", "openpyxl", "python-pptx"];
+        }
+      }
+
+      // O app roda inteiro no navegador (Pyodide): os arquivos enviados não saem do computador.
+      mount(
+        {
+          entrypoint: "app_indicadores.py",
+          requirements: await dependencias(),
+          files: {
+            "app_indicadores.py": { url: "app/app_indicadores.py" },
+            "logo_fpa.png": { url: "app/logo_fpa.png" },
+            ".streamlit/config.toml": { url: "app/config.toml" },
+          },
+        },
+        document.getElementById("root"),
+      );
+
+      // Some a tela de carregamento quando a barra lateral do app aparece.
+      const tela = document.getElementById("carregando");
+      new MutationObserver((_, obs) => {
+        if (document.querySelector('[data-testid="stSidebar"], [data-testid="stException"]')) {
+          tela.classList.add("pronto");
+          setTimeout(() => tela.remove(), 400);
+          obs.disconnect();
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    </script>
+  </body>
+</html>
