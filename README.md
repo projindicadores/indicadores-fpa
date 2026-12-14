@@ -6,6 +6,8 @@ Este repositório só publica o app. O código do app fica no repositório origi
 [rafaelcarnauskas/IndicadoresFinanceiros-FPA](https://github.com/rafaelcarnauskas/IndicadoresFinanceiros-FPA).
 Mudanças no app devem ser feitas lá, e chegam ao site sozinhas em até uma hora.
 
+Vai administrar o site ou o app? Leia o [guia do admin](GUIA_ADMIN.md).
+
 ## Como funciona
 
 - O site usa o [Stlite](https://github.com/whitphx/stlite), que roda o Streamlit **dentro do navegador**.
